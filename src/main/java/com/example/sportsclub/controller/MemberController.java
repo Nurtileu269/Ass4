@@ -1,6 +1,8 @@
 package com.example.sportsclub.controller;
 
 import com.example.sportsclub.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -11,20 +13,26 @@ public class MemberController {
 
     private final SportsClub club = new SportsClub("Astana Sports Club");
 
-    // 1) Add Player (POST)
+    // 1) Add Player (POST) -> JSON қайтарады
     @PostMapping("/player")
-    public String addPlayer(@RequestBody MemberRequest r) {
-        if (r.name == null || r.age == null) return "name and age required";
-        club.addMember(new Player(r.id, r.name, r.age));
-        return "Player added";
+    public ResponseEntity<Person> addPlayer(@RequestBody MemberRequest r) {
+        if (r == null || r.name == null || r.age == null) {
+            throw new IllegalArgumentException("name and age required");
+        }
+        Player p = new Player(r.id, r.name, r.age);
+        club.addMember(p);
+        return ResponseEntity.status(HttpStatus.CREATED).body(p);
     }
 
-    // 2) Add Coach (POST)
+    // 2) Add Coach (POST) -> JSON қайтарады
     @PostMapping("/coach")
-    public String addCoach(@RequestBody MemberRequest r) {
-        if (r.name == null || r.experienceYears == null) return "name and experienceYears required";
-        club.addMember(new Coach(r.id, r.name, r.experienceYears));
-        return "Coach added";
+    public ResponseEntity<Person> addCoach(@RequestBody MemberRequest r) {
+        if (r == null || r.name == null || r.experienceYears == null) {
+            throw new IllegalArgumentException("name and experienceYears required");
+        }
+        Coach c = new Coach(r.id, r.name, r.experienceYears);
+        club.addMember(c);
+        return ResponseEntity.status(HttpStatus.CREATED).body(c);
     }
 
     // 3) View Members (GET ALL)
@@ -36,26 +44,46 @@ public class MemberController {
     // 4) Search Member by ID (GET BY ID)
     @GetMapping("/{id}")
     public Person searchById(@PathVariable int id) {
+        Person p = club.findMemberById(id);
+        if (p == null) throw new RuntimeException("Member not found: " + id);
+        return p;
+    }
+
+    // 5) Update Member (FULL UPDATE) (PUT)
+    // Player үшін: name + age
+    // Coach үшін: name + experienceYears
+    @PutMapping("/{id}")
+    public Person update(@PathVariable int id, @RequestBody UpdateMemberRequest body) {
+        if (body == null) {
+            throw new IllegalArgumentException("Body required");
+        }
+
+        boolean ok = club.updateMember(
+                id,
+                body.name,
+                body.age,
+                body.experienceYears
+        );
+
+        if (!ok) {
+            throw new RuntimeException("Member not found: " + id);
+        }
+
         return club.findMemberById(id);
     }
 
-    // 5) Update Member Name (DB) (PUT)
-    @PutMapping("/{id}/name")
-    public String updateName(@PathVariable int id, @RequestBody NameUpdate body) {
-        if (body == null || body.name == null) return "name required";
-        boolean ok = club.updateName(id, body.name);
-        return ok ? "Updated" : "Not found";
-    }
-
-    // 6) Delete Member by ID (DB) (DELETE)
+    // 6) Delete Member by ID (DELETE)
     @DeleteMapping("/{id}")
-    public String deleteById(@PathVariable int id) {
+    public ResponseEntity<Void> deleteById(@PathVariable int id) {
         boolean ok = club.deleteById(id);
-        return ok ? "Deleted" : "Not found";
+        if (!ok) return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        return ResponseEntity.noContent().build(); // 204
     }
 
-    // DTO тек update name үшін
-    public static class NameUpdate {
+    // DTO: update үшін
+    public static class UpdateMemberRequest {
         public String name;
+        public Integer age;              // Player үшін
+        public Integer experienceYears;  // Coach үшін
     }
 }

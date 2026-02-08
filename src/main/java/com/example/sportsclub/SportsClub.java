@@ -28,7 +28,7 @@ public class SportsClub {
 
             ps.executeUpdate();
         } catch (SQLException e) {
-            System.out.println("DB error (addMember): " + e.getMessage());
+            throw new RuntimeException("DB error (addMember): " + e.getMessage(), e);
         }
     }
 
@@ -43,7 +43,7 @@ public class SportsClub {
         return list.isEmpty() ? null : list.get(0);
     }
 
-    // UPDATE
+    // UPDATE ONLY NAME (қалдырсаңыз болады)
     public boolean updateName(int id, String newName) {
         String sql = "UPDATE member SET name = ? WHERE id = ?";
         try (var con = DB.getConnection(); var ps = con.prepareStatement(sql)) {
@@ -51,8 +51,46 @@ public class SportsClub {
             ps.setInt(2, id);
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
-            System.out.println("DB error (update): " + e.getMessage());
-            return false;
+            throw new RuntimeException("DB error (updateName): " + e.getMessage(), e);
+        }
+    }
+
+    // ✅ FULL UPDATE (name + age/experienceYears)
+    // Player болса: age жаңарады, experience_years NULL болады
+    // Coach болса: experience_years жаңарады, age NULL болады
+    public boolean updateMember(int id, String newName, Integer newAge, Integer newExperienceYears) {
+        Person existing = findMemberById(id);
+        if (existing == null) return false;
+
+        if (existing instanceof Player oldPlayer) {
+            String sql = "UPDATE member SET name = ?, age = ?, experience_years = NULL WHERE id = ?";
+            try (var con = DB.getConnection(); var ps = con.prepareStatement(sql)) {
+                String finalName = (newName != null) ? newName : oldPlayer.getName();
+                int finalAge = (newAge != null) ? newAge : oldPlayer.getAge();
+
+                ps.setString(1, finalName);
+                ps.setInt(2, finalAge);
+                ps.setInt(3, id);
+
+                return ps.executeUpdate() > 0;
+            } catch (SQLException e) {
+                throw new RuntimeException("DB error (updateMember Player): " + e.getMessage(), e);
+            }
+        } else {
+            Coach oldCoach = (Coach) existing;
+            String sql = "UPDATE member SET name = ?, experience_years = ?, age = NULL WHERE id = ?";
+            try (var con = DB.getConnection(); var ps = con.prepareStatement(sql)) {
+                String finalName = (newName != null) ? newName : oldCoach.getName();
+                int finalExp = (newExperienceYears != null) ? newExperienceYears : oldCoach.getExperienceYears();
+
+                ps.setString(1, finalName);
+                ps.setInt(2, finalExp);
+                ps.setInt(3, id);
+
+                return ps.executeUpdate() > 0;
+            } catch (SQLException e) {
+                throw new RuntimeException("DB error (updateMember Coach): " + e.getMessage(), e);
+            }
         }
     }
 
@@ -63,8 +101,7 @@ public class SportsClub {
             ps.setInt(1, id);
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
-            System.out.println("DB error (delete): " + e.getMessage());
-            return false;
+            throw new RuntimeException("DB error (deleteById): " + e.getMessage(), e);
         }
     }
 
@@ -83,13 +120,16 @@ public class SportsClub {
 
                     if ("Player".equalsIgnoreCase(role)) {
                         list.add(new Player(mid, mname, rs.getInt("age")));
-                    } else {
+                    } else if ("Coach".equalsIgnoreCase(role)) {
                         list.add(new Coach(mid, mname, rs.getInt("experience_years")));
+                    } else {
+                        // role басқа болып кетсе де құлатпаймыз
+                        throw new RuntimeException("Unknown role in DB: " + role);
                     }
                 }
             }
         } catch (SQLException e) {
-            System.out.println("DB error (select): " + e.getMessage());
+            throw new RuntimeException("DB error (selectMembers): " + e.getMessage(), e);
         }
         return list;
     }
